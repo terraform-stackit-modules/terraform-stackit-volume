@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.3.0](https://github.com/terraform-stackit-modules/terraform-stackit-volume/compare/v1.2.0...v1.3.0) (2026-12-01)
+
+### Features
+
+* **volume:** add module-managed KMS encryption (encrypt = true) ([43a2ed3](https://github.com/terraform-stackit-modules/terraform-stackit-volume/commit/43a2ed3c85ab7b13697b41cd5594be99913c7f7f))
+
 ## [1.2.0](https://github.com/terraform-stackit-modules/terraform-stackit-volume/compare/v1.1.0...v1.2.0) (2026-10-29)
 
 ### Features
