@@ -63,3 +63,6 @@ __pycache__/
 .env
 test/go.mod
 test/go.sum
+
+# Agent Cache files
+/.agents/
