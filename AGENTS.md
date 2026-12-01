@@ -11,8 +11,8 @@ It is part of the [terraform-stackit-modules](https://github.com/terraform-stack
 
 Creates and manages STACKIT **block volumes** (data disks) and optionally attaches them to
 existing servers. This is the DEDICATED module for volume creation — `terraform-stackit-compute`
-only *attaches* pre-existing volume IDs and must NOT create volumes (Babenko split: volumes are a
-module separate from the instance module).
+only *attaches* pre-existing volume IDs and must NOT create volumes (volumes are a module separate
+from the instance module).
 
 **Resources managed**
 - `stackit_volume` — 0..N block volumes, via `for_each` over `var.volumes`.
@@ -22,10 +22,11 @@ module separate from the instance module).
 **Key inputs** — `project_id` (req), `region`, `labels` (merged into every volume),
 `volumes` (map keyed by a stable id):
 `{availability_zone (req), name?, size?, source? {type,id}, performance_class?, description?,
-labels?, encryption_parameters? {kek_key_id,kek_key_version,kek_keyring_id,service_account,key_payload_base64?},
-attach_to_server_id?}`.
+labels?, encrypt? (bool), encryption_parameters? {kek_key_id,kek_key_version,kek_keyring_id,service_account,key_payload_base64?},
+attach_to_server_id?}`, plus `managed_encryption` (object: create_keyring/keyring_id/keyring_name,
+create_service_account/service_account_name/service_account_email, create_role_assignment, key_* settings).
 
-**Outputs** — `volume_ids` (map key→id), `volume_names`, `volumes_encrypted`, `attached_server_ids`.
+**Outputs** — `volume_ids` (map key→id), `volume_names`, `volumes_encrypted`, `attached_server_ids`, `kms_keyring_id`, `kms_key_ids`, `encryption_service_account_email`.
 
 **Gotchas**
 - A volume needs `size` for a bare volume AND for an `image` source; only a `volume`, `snapshot`
@@ -33,6 +34,11 @@ attach_to_server_id?}`.
   source"). Validated in `variables.tf`. `size` can only grow, not shrink.
 - `source` and `encryption_parameters` are nested single attributes → assign with `= { ... }`,
   never `dynamic {}`.
+- `encrypt = true` creates ONE `stackit_kms_key` per volume (for_each over the volume keys) plus a shared
+  keyring, service account and `kms.admin` role assignment (count toggles on explicit `create_*` booleans).
+  It is mutually exclusive with `encryption_parameters` (variable validation). Cross-variable checks
+  use resource `lifecycle.precondition` and `terraform_data` (module supports TF >= 1.4). Tests: `terraform test` (tests/, uses
+  `mock_provider`, needs TF >= 1.7).
 - Encrypted volumes: the linked SA MUST hold `role = "kms.admin"` on the project via
   `stackit_authorization_project_role_assignment` (needs provider experiment `iam`): the storage
   backend impersonates it to wrap/unwrap the data key (permission `kms.key.version.decrypt`,
@@ -57,24 +63,28 @@ attach_to_server_id?}`.
 ├── outputs.tf               # Output values (all must be documented)
 ├── versions.tf              # Terraform and provider version constraints
 ├── examples/
-│   └── basic/               # Minimal working example (used by Terratest)
-├── test/
-│   └── examples_basic_test.go  # Terratest integration test
+│   ├── basic/               # Minimal working example (used by Terratest in CI)
+│   ├── encrypted/           # Bring-your-own-key (BYOK) example (skipped in CI)
+│   └── managed_encryption/  # encrypt = true, one module-managed key per volume (skipped in CI)
+├── test/                    # Terratest integration tests (encrypted examples need TERRATEST_RUN_ALL)
+├── tests/
+│   └── managed_encryption.tftest.hcl  # `terraform test` suite (mock_provider, no credentials)
+├── AGENTS.md                # This file
 └── .github/
     └── workflows/           # CI/CD pipelines
 ```
 
 ## Coding conventions
 
-- Terraform version: `>= 1.3`
+- Terraform version: `>= 1.4` (`terraform_data` requires 1.4)
 - Provider: `stackitcloud/stackit >= 0.113.0` — do NOT use `hashicorp/stackit`
 - All variables must have `description` and `type`
 - All outputs must have `description`
 - Naming convention: `snake_case` for all resources, variables, and outputs
 - No hardcoded values — use variables
 - `project_id` is always a required variable of type `string`
-- Use `count` only for on/off toggles (`create_security_group`), use `for_each` for resource iteration
-- `protocol`, `port_range`, and `icmp_parameters` on `stackit_security_group_rule` are `nested_type/single` attributes — use `= {}` syntax, NOT `dynamic {}` blocks
+- Use `count` only for on/off toggles (`create_keyring`, `create_service_account`, `create_role_assignment`), use `for_each` for resource iteration
+- `source` and `encryption_parameters` on `stackit_volume` are `nested_type/single` attributes — use `= {}` syntax, NOT `dynamic {}` blocks
 
 ## CI/CD
 
@@ -105,4 +115,4 @@ Follow [Conventional Commits](https://www.conventionalcommits.org/):
 - Do not add `dynamic` blocks for `nested_type/single` attributes in the STACKIT provider
 
 ## Inspiration Note
-Inspired by the excellent work of [terraform-aws-modules](https://github.com/terraform-aws-modules) by Anton Babenko and the community.
+Inspired by the excellent work of the [terraform-aws-modules](https://github.com/terraform-aws-modules) open-source project and its community.

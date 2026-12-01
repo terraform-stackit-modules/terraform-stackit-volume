@@ -1,5 +1,5 @@
 #####################################################################################
-# "encrypted" example — requires only `project_id`.
+# "encrypted" example (bring your own key, BYOK) — requires only `project_id`.
 #
 # Creates the full KMS encryption chain for a volume, using the published
 # `terraform-stackit-kms` and `terraform-stackit-service-account` modules
